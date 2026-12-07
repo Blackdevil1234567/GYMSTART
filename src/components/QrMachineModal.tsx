@@ -16,6 +16,7 @@ export function QrMachineModal({ machine, onSelectMachine, onClose }: Props) {
   const [scanning, setScanning] = useState(false)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const scanTimerRef = useRef<number | null>(null)
 
   const payload = buildMachineQrPayload(machine)
 
@@ -29,11 +30,21 @@ export function QrMachineModal({ machine, onSelectMachine, onClose }: Props) {
     }
   }, [payload])
 
+  function stopCameraScan() {
+    if (scanTimerRef.current !== null) {
+      window.clearInterval(scanTimerRef.current)
+      scanTimerRef.current = null
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop())
+      streamRef.current = null
+    }
+    setScanning(false)
+  }
+
   useEffect(() => {
     return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop())
-      }
+      stopCameraScan()
     }
   }, [])
 
@@ -49,6 +60,10 @@ export function QrMachineModal({ machine, onSelectMachine, onClose }: Props) {
   }
 
   async function startCameraScan() {
+    if (scanning) {
+      stopCameraScan()
+      return
+    }
     setScanError('')
     const hasBarcodeDetector = 'BarcodeDetector' in window
     if (!navigator.mediaDevices?.getUserMedia || !hasBarcodeDetector) {
@@ -65,9 +80,10 @@ export function QrMachineModal({ machine, onSelectMachine, onClose }: Props) {
       }
       // @ts-expect-error BarcodeDetector is a progressive browser API
       const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
-      const timer = window.setInterval(async () => {
+      scanTimerRef.current = window.setInterval(async () => {
         if (!videoRef.current || !streamRef.current) {
-          window.clearInterval(timer)
+          window.clearInterval(scanTimerRef.current ?? undefined)
+          scanTimerRef.current = null
           return
         }
         try {
@@ -75,7 +91,8 @@ export function QrMachineModal({ machine, onSelectMachine, onClose }: Props) {
           if (codes.length > 0 && codes[0].rawValue) {
             const matched = parseSafeMachineInput(codes[0].rawValue)
             if (matched) {
-              window.clearInterval(timer)
+              window.clearInterval(scanTimerRef.current ?? undefined)
+          scanTimerRef.current = null
               stream.getTracks().forEach(t => t.stop())
               setScanning(false)
               onSelectMachine(matched)
