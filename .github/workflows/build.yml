@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   web-build:
     runs-on: ubuntu-latest
@@ -27,15 +30,35 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug
-      - name: Upload Installable APK
+        run: gradle assembleDebug --no-daemon
+      - name: Upload Installable APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: gymstart-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish GitHub Release with APK
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v0.1.0"
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" \
+              --title "GYMSTART v0.1.0" \
+              --notes "Installable Android debug APK and verified web build for GYMSTART."
+          fi
