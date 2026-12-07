@@ -1,5 +1,5 @@
 # GYMSTART
-
+https://github.com/Blackdevil1234567/GYMSTART/releases/download/v0.1.0/app-debug.apk
 **Start Strong. Train Smart. Grow Better.**
 
 GYMSTART is a beginner-friendly, local-first fitness companion consisting of a responsive React + TypeScript website and a native Jetpack Compose Android app.
